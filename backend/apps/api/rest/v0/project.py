@@ -1,5 +1,6 @@
 """Project API."""
 
+import logging
 from datetime import datetime
 from http import HTTPStatus
 from typing import Literal
@@ -15,6 +16,8 @@ from apps.api.rest.v0.common import Leader, ValidationErrorSchema
 from apps.api.rest.v0.structured_search import FieldConfig, apply_structured_search
 from apps.owasp.models.enums.project import ProjectLevel, ProjectType
 from apps.owasp.models.project import Project as ProjectModel
+
+logger = logging.getLogger(__name__)
 
 PROJECT_SEARCH_FIELDS: dict[str, FieldConfig] = {
     "name": {
@@ -105,6 +108,7 @@ def list_projects(
     ),
 ) -> list[Project]:
     """Get projects."""
+    logger.info("list_projects called")
     queryset = apply_structured_search(
         queryset=ProjectModel.active_projects,
         query=filters.q,
@@ -117,7 +121,9 @@ def list_projects(
     if filters.type is not None:
         queryset = queryset.filter(type__in=filters.type)
 
-    return queryset.order_by(ordering or "-level_raw", "-stars_count", "-forks_count")
+    result = queryset.order_by(ordering or "-level_raw", "-stars_count", "-forks_count")
+    logger.info("list_projects returned %d projects", result.count())
+    return result
 
 
 @router.get(
@@ -137,11 +143,14 @@ def get_project(
     project_id: str = Path(example="Nest"),
 ) -> ProjectDetail | ProjectError:
     """Get project."""
+    logger.info("get_project called with project_id=%s", project_id)
     if project := ProjectModel.active_projects.filter(
         key__iexact=(
             project_id if project_id.startswith("www-project-") else f"www-project-{project_id}"
         )
     ).first():
+        logger.info("get_project found project: %s", project_id)
         return project
 
+    logger.warning("get_project: project not found: %s", project_id)
     return Response({"message": "Project not found"}, status=HTTPStatus.NOT_FOUND)
